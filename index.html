@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F39200">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="SGV">
+<meta name="description" content="Control de asistencia de Soluciones Globales de Vivienda S.A.">
+<title>SGV Asistencia</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root { --naranja:#F39200; --papel:#F4F7F6; --tinta:#1F2A2E; --tinta-2:#51616A; }
+  html, body { margin:0; height:100%; background:var(--papel); color:var(--tinta);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  iframe { position:fixed; inset:0; width:100%; height:100%; border:0; background:var(--papel); }
+  .capa { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; padding:24px; text-align:center; background:var(--papel); }
+  .logo { width:84px; height:84px; border-radius:22px; background:var(--naranja); color:#fff; font-weight:800;
+    font-size:26px; display:flex; align-items:center; justify-content:center; }
+  .sub { color:var(--tinta-2); font-size:15px; max-width:320px; line-height:1.4; }
+  button { font:inherit; font-weight:700; border:0; border-radius:12px; padding:12px 22px; background:var(--naranja); color:#fff; }
+  #instalar { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 10px); z-index:5;
+    background:#fff; border-radius:14px; padding:12px 14px; box-shadow:0 8px 24px rgba(31,42,46,.18);
+    display:flex; gap:10px; align-items:center; font-size:14px; }
+  #instalar b { display:block; }
+  #instalar .cerrar { background:transparent; color:var(--tinta-2); padding:6px 8px; font-size:20px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<iframe id="app" title="SGV Asistencia" allow="geolocation *; camera *; clipboard-write *"></iframe>
+
+<div id="carga" class="capa" role="status"><div class="logo">SGV</div><div class="sub">Cargando…</div></div>
+
+<div id="sinred" class="capa" hidden>
+  <div class="logo">SGV</div>
+  <div><b>Sin conexión a internet</b></div>
+  <div class="sub">La app necesita internet para registrar tu marca. Revisa tu Wi-Fi o datos móviles.</div>
+  <button id="reintentar">Reintentar</button>
+</div>
+
+<div id="instalar" hidden>
+  <div style="flex:1"><b>Instala SGV Asistencia</b><span id="instalarTexto" class="sub"></span></div>
+  <button id="instalarBtn" hidden>Instalar</button>
+  <button class="cerrar" id="instalarCerrar" aria-label="Cerrar">×</button>
+</div>
+
+<script>
+  // Dirección de la app (Apps Script). Si se publica una implementación nueva con otra URL, cambiarla aquí.
+  var URL_APP = 'https://script.google.com/macros/s/AKfycbwe4PQBiTx9gMDLxfzelAUX1GNwQQWoDELREVX63Y-ODDeVr70KplJhhBU-ggM8WOzX/exec';
+
+  var marco = document.getElementById('app');
+  var carga = document.getElementById('carga');
+  var sinred = document.getElementById('sinred');
+
+  function abrir() {
+    if (!navigator.onLine) { sinred.hidden = false; carga.hidden = true; return; }
+    sinred.hidden = true; carga.hidden = false;
+    // ?p=quiosco abre el quiosco de tablet; cualquier otro parámetro se ignora
+    var quiosco = /(^|[?&])p=quiosco(&|$)/.test(location.search);
+    marco.src = URL_APP + (quiosco ? '?p=quiosco' : '');
+  }
+  marco.addEventListener('load', function () { if (marco.src) carga.hidden = true; });
+  setTimeout(function () { carga.hidden = true; }, 20000);
+  window.addEventListener('offline', function () { if (carga.hidden === false) { sinred.hidden = false; carga.hidden = true; } });
+  window.addEventListener('online', function () { if (!sinred.hidden) abrir(); });
+  document.getElementById('reintentar').onclick = abrir;
+  abrir();
+
+  // ── Aviso para instalar (solo si se abrió en el navegador, no como app) ──
+  var instalada = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  var avisoCerrado = false;
+  try { avisoCerrado = localStorage.getItem('sgv_aviso_instalar') === 'no'; } catch (e) {}
+  var aviso = document.getElementById('instalar');
+  var texto = document.getElementById('instalarTexto');
+  var boton = document.getElementById('instalarBtn');
+  document.getElementById('instalarCerrar').onclick = function () {
+    aviso.hidden = true;
+    try { localStorage.setItem('sgv_aviso_instalar', 'no'); } catch (e) {}
+  };
+  if (!instalada && !avisoCerrado) {
+    var esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (esIOS) {
+      texto.textContent = 'En Safari toca Compartir (el cuadro con la flecha) y luego "Agregar a inicio".';
+      aviso.hidden = false;
+    }
+    var pedido = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault(); pedido = e;
+      texto.textContent = 'Úsala como una app, sin abrir el navegador.';
+      boton.hidden = false; aviso.hidden = false;
+    });
+    boton.onclick = function () {
+      if (!pedido) return;
+      pedido.prompt();
+      pedido.userChoice.then(function () { aviso.hidden = true; pedido = null; });
+    };
+  }
+  window.addEventListener('appinstalled', function () { aviso.hidden = true; });
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+</script>
+</body>
+</html>
